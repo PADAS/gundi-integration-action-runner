@@ -3,6 +3,7 @@ from gundi_action_runner.actions.core import (
     GenericActionConfiguration,
     PullActionConfiguration,
     PushActionConfiguration,
+    ReferenceActionConfiguration,
 )
 from gundi_action_runner.registry import registry
 
@@ -27,6 +28,7 @@ class _ActionDecorators:
     pull = staticmethod(_action_decorator(PullActionConfiguration))
     push = staticmethod(_action_decorator(PushActionConfiguration))
     generic = staticmethod(_action_decorator(GenericActionConfiguration))
+    reference = staticmethod(_action_decorator(ReferenceActionConfiguration))
 
 
 action = _ActionDecorators()
