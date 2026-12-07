@@ -225,3 +225,27 @@ def test_load_legacy_webhook_does_not_override_decorator_registration(legacy_mod
     registry.load_legacy_webhook(legacy_module)
     # The decorator-registered handler must NOT have been replaced
     assert registry.webhook_handler[0] is decorator_webhook
+
+
+def test_reference_decorator_registers_handler_with_reference_config():
+    from gundi_action_runner.actions.core import ReferenceActionConfiguration
+
+    class ListAreasQuery(ReferenceActionConfiguration):
+        search: str = ""
+
+    @action.reference(config=ListAreasQuery, title="List Areas")
+    async def list_areas(integration, action_config):
+        return {}
+
+    func, config_model, data_model = registry.action_handlers["list_areas"]
+    assert func is list_areas
+    assert config_model is ListAreasQuery
+    assert data_model is None
+    assert list_areas.action_title == "List Areas"
+
+
+def test_reference_decorator_rejects_a_non_reference_config():
+    with pytest.raises(RegistryError, match="ReferenceActionConfiguration"):
+        @action.reference(config=DummyPullConfig)
+        async def list_areas(integration, action_config):
+            return {}

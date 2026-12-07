@@ -16,20 +16,50 @@ async def push_positions(integration, action_config, data: PositionData, metadat
 
 @action.generic(config=MaintenanceConfig, id="run_maintenance")
 async def maintenance(integration, action_config): ...
+
+@action.reference(config=ListAreasQuery, title="List Areas")
+async def list_areas(integration, action_config): ...
 ```
 
 - Handlers must be `async`. The action id defaults to the function name;
   override with `id=`.
 - `config=` must subclass the matching base
   (`AuthActionConfiguration`, `PullActionConfiguration`,
-  `PushActionConfiguration`, `GenericActionConfiguration` from
-  `gundi_action_runner.actions.core`).
+  `PushActionConfiguration`, `GenericActionConfiguration`,
+  `ReferenceActionConfiguration` from `gundi_action_runner.actions.core`).
 - `title=` sets the display name registered in the Gundi portal.
 - Push actions must accept a `data` parameter annotated with a pydantic
   model, plus a `metadata` parameter.
 - Invalid registrations (duplicate id, wrong config base, missing
   parameters, sync function) raise `RegistryError` at import time with a
   message naming the offending function.
+
+### Reference actions
+
+A reference action is a read-only lookup the Gundi portal calls to fill a
+choice list in another action's form (for example, the areas an account can
+see). Its config model is the query: the portal passes the fields as
+`config_overrides`, and nothing is stored. The runner registers it with the
+`reference` action type and allows it to run against a draft integration
+that has not been saved yet, so the handler must not write to Gundi or to
+state.
+
+```python
+from gundi_action_runner.actions.core import (
+    ReferenceActionConfiguration, ReferenceDataResponse, ReferenceOption,
+)
+
+class ListAreasQuery(ReferenceActionConfiguration):
+    search: str = ""
+
+@action.reference(config=ListAreasQuery, title="List Areas")
+async def list_areas(integration, action_config: ListAreasQuery):
+    areas = await client.search_areas(action_config.search)
+    return ReferenceDataResponse(
+        options=[ReferenceOption(value=str(a["id"]), label=a["name"]) for a in areas],
+        truncated=False,
+    ).dict()
+```
 
 ### Decorator ordering
 
