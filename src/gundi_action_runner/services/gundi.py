@@ -127,6 +127,38 @@ async def send_events_to_gundi(events: List[dict], **kwargs) -> dict:
 
 
 @stamina.retry(**GUNDI_API_RETRY)
+async def update_gundi_event(event: dict, **kwargs) -> dict:
+    """
+    Update an Event already sent to Gundi, using the REST API v2.
+
+    The update is a PATCH: only the fields present in `event` change, the
+    rest keep their current values.
+    :param event: The fields to change, in the same format as an event
+    passed to send_events_to_gundi. Example:
+    {
+        "title": "Animal Sighting (confirmed)",
+        "event_details":{
+            "species":"lion",
+            "confirmed": True
+        }
+    }
+    :param kwargs: integration_id: The UUID of the related integration
+    :param kwargs: event_id: The Gundi object_id of the event to update, as
+    returned by send_events_to_gundi when the event was created
+    :return: A dict with the response from the API
+    """
+    _block_if_ephemeral("update_gundi_event")
+    integration_id = kwargs.get("integration_id")
+    if not integration_id:
+        raise ValueError("integration_id is required")
+    event_id = kwargs.get("event_id")
+    if not event_id:
+        raise ValueError("event_id is required")
+    sensors_api_client = await _get_sensors_api_client(integration_id=str(integration_id))
+    return await sensors_api_client.update_event(event_id=str(event_id), data=event)
+
+
+@stamina.retry(**GUNDI_API_RETRY)
 async def send_event_attachments_to_gundi(event_id: str, attachments: List[tuple], **kwargs) -> dict:
     """
     Send Event Attachments to Gundi using the REST API v2

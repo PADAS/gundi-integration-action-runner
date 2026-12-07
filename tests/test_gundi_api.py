@@ -8,6 +8,7 @@ from gundi_action_runner.services.gundi import (
     send_observations_to_gundi,
     send_event_attachments_to_gundi,
     send_messages_to_gundi,
+    update_gundi_event,
     _get_gundi_api_key,
     EphemeralWriteBlocked,
 )
@@ -59,6 +60,50 @@ async def test_send_events_to_gundi(
     assert len(response) == 2
     assert mock_gundi_sensors_client_class.called
     mock_gundi_sensors_client_class.return_value.post_events.assert_called_once_with(data=events)
+
+
+@pytest.mark.asyncio
+async def test_update_gundi_event(
+        mocker, mock_gundi_client_v2_class, mock_gundi_sensors_client_class,
+        mock_get_gundi_api_key, integration_v2, event_updated_response
+):
+    mocker.patch("gundi_action_runner.services.gundi.GundiClient", mock_gundi_client_v2_class)
+    mocker.patch("gundi_action_runner.services.gundi.GundiDataSenderClient", mock_gundi_sensors_client_class)
+    mocker.patch("gundi_action_runner.services.gundi._get_gundi_api_key", mock_get_gundi_api_key)
+    event_id = "af8e2946-bad6-4d02-8a26-99dde34bd9fa"
+    changes = {
+        "title": "Animal Sighting (confirmed)",
+        "event_details": {"species": "lion", "confirmed": True},
+    }
+
+    response = await update_gundi_event(
+        event=changes,
+        event_id=event_id,
+        integration_id=integration_v2.id
+    )
+
+    assert response == event_updated_response
+    mock_gundi_sensors_client_class.return_value.update_event.assert_called_once_with(
+        event_id=event_id, data=changes
+    )
+
+
+@pytest.mark.parametrize("kwargs, missing", [
+    ({"event_id": "af8e2946-bad6-4d02-8a26-99dde34bd9fa"}, "integration_id"),
+    ({"integration_id": "id"}, "event_id"),
+])
+@pytest.mark.asyncio
+async def test_update_gundi_event_requires_both_ids(mocker, mock_gundi_sensors_client_class, kwargs, missing):
+    # A missing id must fail before the API key lookup or any request, and
+    # without retries: it is a caller bug, not a transient Gundi error.
+    mocker.patch("gundi_action_runner.services.gundi.GundiDataSenderClient", mock_gundi_sensors_client_class)
+    get_key = mocker.patch("gundi_action_runner.services.gundi._get_gundi_api_key", AsyncMock())
+
+    with pytest.raises(ValueError, match=f"{missing} is required"):
+        await update_gundi_event(event={"title": "x"}, **kwargs)
+
+    get_key.assert_not_called()
+    mock_gundi_sensors_client_class.return_value.update_event.assert_not_called()
 
 
 @pytest.mark.asyncio
@@ -140,6 +185,7 @@ async def test_send_observations_to_gundi(
     (send_observations_to_gundi, {"observations": [], "integration_id": "id"}),
     (send_event_attachments_to_gundi, {"event_id": "e", "attachments": [], "integration_id": "id"}),
     (send_messages_to_gundi, {"messages": [], "integration_id": "id"}),
+    (update_gundi_event, {"event": {}, "event_id": "e", "integration_id": "id"}),
     (_get_gundi_api_key, {"integration_id": "id"}),
 ])
 @pytest.mark.asyncio
@@ -223,7 +269,7 @@ def test_api_key_lookup_is_not_retried_on_its_own():
     the inner attempts on every outer one, so a failing portal would cost up to
     36 calls instead of 6 and blow the loop-overhead bound the tests above pin."""
     assert not hasattr(_get_gundi_api_key, "__wrapped__")
-    for helper in (send_events_to_gundi, send_observations_to_gundi, send_event_attachments_to_gundi, send_messages_to_gundi):
+    for helper in (send_events_to_gundi, send_observations_to_gundi, send_event_attachments_to_gundi, send_messages_to_gundi, update_gundi_event):
         assert hasattr(helper, "__wrapped__"), helper.__name__
 
 

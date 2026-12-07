@@ -872,6 +872,7 @@ def mock_gundi_client_v2_class_with_error(mocker):
 def mock_gundi_sensors_client_class(
     mocker,
     events_created_response,
+    event_updated_response,
     event_attachment_created_response,
     observations_created_response,
 ):
@@ -879,6 +880,9 @@ def mock_gundi_sensors_client_class(
     mock_gundi_sensors_client = mocker.MagicMock()
     mock_gundi_sensors_client.post_events.return_value = async_return(
         events_created_response
+    )
+    mock_gundi_sensors_client.update_event.return_value = async_return(
+        event_updated_response
     )
     mock_gundi_sensors_client.post_event_attachments.return_value = async_return(
         event_attachment_created_response
@@ -904,6 +908,15 @@ def events_created_response():
             "updated_at": None,
         },
     ]
+
+
+@pytest.fixture
+def event_updated_response():
+    return {
+        "object_id": "af8e2946-bad6-4d02-8a26-99dde34bd9fa",
+        "created_at": "2024-07-04T13:15:26.559894Z",
+        "updated_at": "2024-07-06T09:02:11.103482Z",
+    }
 
 
 @pytest.fixture
