@@ -75,7 +75,7 @@ template convention (`GUNDI_LEGACY_ACTIONS_MODULE` /
 
 | Import | Purpose |
 |---|---|
-| `gundi_action_runner.services.gundi` | `send_observations_to_gundi()`, `send_events_to_gundi()` |
+| `gundi_action_runner.services.gundi` | `send_observations_to_gundi()`, `send_events_to_gundi()`, `update_gundi_event()` to change an event already sent |
 | `gundi_action_runner.services.state.IntegrationStateManager` | Cursors / high-water marks between runs |
 | `gundi_action_runner.services.activity_logger` | `@activity_logger()`, `log_action_activity()` |
 | `gundi_action_runner.services.action_scheduler` | `@crontab_schedule("*/15 * * * *")` |
