@@ -134,6 +134,10 @@ def test_ci_workflows_mirror_the_fork_pipeline(generate_project):
     assert set(jobs) == {"vars", "run_unit_tests", "build", "deploy_dev", "deploy_stage", "deploy_prod"}
     assert jobs["run_unit_tests"]["uses"] == "./.github/workflows/_tests.yml"
     assert jobs["build"]["uses"].startswith("PADAS/gundi-workflows/.github/workflows/build_docker.yml@")
+    # The shared build workflow defaults to docker/Dockerfile; a scaffolded
+    # project keeps its Dockerfile at the root, so the path must be passed.
+    assert jobs["build"]["with"]["dockerfile"] == "Dockerfile"
+    assert (dst / jobs["build"]["with"]["dockerfile"]).is_file()
     for env in ("dev", "stage", "prod"):
         job = jobs[f"deploy_{env}"]
         assert job["uses"].startswith("PADAS/gundi-workflows/.github/workflows/update_hcl.yml@")

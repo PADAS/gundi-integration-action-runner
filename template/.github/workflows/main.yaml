@@ -41,6 +41,8 @@ jobs:
     with:
       repository: ${{ needs.vars.outputs.repository }}
       tag: ${{ needs.vars.outputs.tag }}
+      # The shared workflow defaults to docker/Dockerfile; this project keeps it at the root.
+      dockerfile: Dockerfile
       workload_identity_provider: ${{ vars.GUNDI_INTEGRATIONS_WORKLOAD_IDENTITY_PROVIDER }}
       service_account: ${{ vars.GUNDI_INTEGRATIONS_SERVICE_ACCOUNT }}
 
