@@ -20,7 +20,7 @@ from app.main import app
 from app.services.action_scheduler import trigger_action
 from app.api_schemas import IntegrationState
 from app.services.action_runner import execute_action
-from app.services.errors import IntegrationAuthError
+from app.services.errors import IntegrationAuthError, IntegrationConfigurationError
 from gundi_client_v2.errors import AuthenticationError, GundiAPIError
 from app.services.utils import FieldWithUIOptions, find_config_for_action
 
@@ -692,7 +692,12 @@ async def test_execute_action_with_handler_error(
     assert isinstance(event, IntegrationActionFailed)
     assert event.payload
     assert event.payload.error
-    assert event.payload.error_traceback
+    if expected_error.response.status_code >= 500:
+        # Classified as the provider's bad response: the event goes out
+        # without the traceback.
+        assert event.payload.error_traceback is None
+    else:
+        assert event.payload.error_traceback
     assert event.payload.request_verb == expected_error.request.method
     assert event.payload.request_url == str(expected_error.request.url)
     assert event.payload.request_data == expected_error.request.content.decode()
@@ -846,7 +851,7 @@ async def test_execute_action_does_not_publish_a_chained_provider_login(
     assert "request_data" not in response.json()["detail"]
     event = mock_publish_event.mock_calls[0].kwargs["event"]
     assert "PROVIDER-PASSWORD" not in event.json()
-    assert event.payload.error_traceback  # the traceback still names the chain, without bodies
+    assert event.payload.error_traceback is None  # a provider verdict: no traceback in the event
 
 
 _EPHEMERAL_SECRET = "ephemeral-token-abc123"
@@ -2317,6 +2322,84 @@ async def test_execute_action_keeps_generic_format_for_unclassified_errors(
         f"ValueError: something unexpected"
     )
     assert error_details["error_type"] is None
+    # An unclassified failure may be a fault in the code: the traceback is the diagnosis.
+    assert "ValueError: something unexpected" in error_details["error_traceback"]
+    event = _published_events_of_type(mock_publish_event, IntegrationActionFailed)[0]
+    assert event.payload.error_traceback == error_details["error_traceback"]
+
+
+def _status_error(status_code):
+    request = httpx.Request("POST", "https://provider.example.com/feed")
+    return httpx.HTTPStatusError(
+        f"HTTP {status_code}", request=request,
+        response=httpx.Response(status_code=status_code, request=request, text="denied"),
+    )
+
+
+@pytest.mark.parametrize("error, error_type", [
+    (_status_error(401), "auth"),
+    (_status_error(403), "auth"),
+    (_status_error(429), "rate_limit"),
+    (_status_error(503), "bad_response"),
+    (httpx.ConnectError("connection refused"), "connectivity"),
+    (IntegrationAuthError("Provider rejected the credentials"), "auth"),
+])
+@pytest.mark.asyncio
+async def test_provider_verdict_failures_publish_no_traceback_but_log_it(
+        mocker, mock_gundi_client_v2, integration_v2, mock_config_manager,
+        mock_publish_event, mock_action_handlers, caplog, error, error_type,
+):
+    mock_handler, _, _ = mock_action_handlers["pull_observations"]
+    mock_handler.side_effect = error
+    caplog.set_level("ERROR", logger="app.services.action_runner")
+    mocker.patch("app.services.action_runner.action_handlers", mock_action_handlers)
+    mocker.patch("app.services.action_runner._portal", mock_gundi_client_v2)
+    mocker.patch("app.services.action_runner.config_manager", mock_config_manager)
+    mocker.patch("app.services.activity_logger.publish_event", mock_publish_event)
+    mocker.patch("app.services.action_runner.publish_event", mock_publish_event)
+
+    response = await execute_action(
+        integration_id=str(integration_v2.id),
+        action_id="pull_observations",
+    )
+
+    error_details = json.loads(response.body)["detail"]
+    assert error_details["error_type"] == error_type
+    assert error_details["error_traceback"] is None
+    event = _published_events_of_type(mock_publish_event, IntegrationActionFailed)[0]
+    assert event.payload.error_traceback is None
+    assert event.payload.error == error_details["error"]
+    assert "Traceback (most recent call last)" in caplog.text
+
+
+@pytest.mark.parametrize("error, error_type", [
+    (IntegrationConfigurationError("The site URL is empty"), "configuration"),
+    (_status_error(400), None),
+    (_status_error(404), None),
+])
+@pytest.mark.asyncio
+async def test_failures_that_may_be_a_code_fault_keep_the_traceback(
+        mocker, mock_gundi_client_v2, integration_v2, mock_config_manager,
+        mock_publish_event, mock_action_handlers, error, error_type,
+):
+    mock_handler, _, _ = mock_action_handlers["pull_observations"]
+    mock_handler.side_effect = error
+    mocker.patch("app.services.action_runner.action_handlers", mock_action_handlers)
+    mocker.patch("app.services.action_runner._portal", mock_gundi_client_v2)
+    mocker.patch("app.services.action_runner.config_manager", mock_config_manager)
+    mocker.patch("app.services.activity_logger.publish_event", mock_publish_event)
+    mocker.patch("app.services.action_runner.publish_event", mock_publish_event)
+
+    response = await execute_action(
+        integration_id=str(integration_v2.id),
+        action_id="pull_observations",
+    )
+
+    error_details = json.loads(response.body)["detail"]
+    assert error_details["error_type"] == error_type
+    assert "Traceback (most recent call last)" in error_details["error_traceback"]
+    event = _published_events_of_type(mock_publish_event, IntegrationActionFailed)[0]
+    assert event.payload.error_traceback == error_details["error_traceback"]
 
 
 @pytest.mark.asyncio
@@ -2750,8 +2833,10 @@ async def test_handler_failure_redacts_the_request_and_response_it_attaches(
     assert details["error"] == (
         f"Authentication failed — Client error '403 Forbidden' for url 'https://account.example.com/auth/token?api_key={REDACTED}' (HTTP 403)"
     )
-    assert "HTTPStatusError" in details["error_traceback"]
-    assert f"auth/token?api_key={REDACTED}'" in details["error_traceback"]
+    # A provider verdict: the traceback stays in the application log, masked.
+    assert details["error_traceback"] is None
+    assert "Traceback (most recent call last)" in caplog.text
+    assert f"auth/token?api_key={REDACTED}'" in caplog.text
     assert details["request_data"] == (
         f"grant_type=password&client_id=api-telemetry&username=me%40example.com&password={REDACTED}"
     )
