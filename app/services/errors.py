@@ -111,6 +111,15 @@ class ClassifiedError(NamedTuple):
     status_code: Optional[int]
 
 
+# Categories that are the provider's own verdict on a request: the short
+# message plus the request/response fields attached to the failure say all
+# there is to say, and the traceback only retraces the runner's call path to
+# the request. Their activity-log event goes out without it; the application
+# log keeps it. Everything else (unclassified errors, configuration problems,
+# timeouts, failed calls to Gundi) may be a fault in the code, where the
+# traceback is the diagnosis.
+PROVIDER_VERDICT_ERROR_TYPES = frozenset({"auth", "rate_limit", "connectivity", "bad_response"})
+
 # Exceptions that mean the provider could not be reached at all.
 CONNECTIVITY_EXCEPTIONS = (
     asyncio.TimeoutError,  # distinct from builtin TimeoutError until Python 3.11

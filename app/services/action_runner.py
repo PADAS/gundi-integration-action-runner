@@ -35,6 +35,7 @@ from .retry_policies import is_retryable_failure
 from .errors import (
     ActionTimeoutError, classify_error, format_classified_error, is_http_failure_status,
     source_status_code, IntegrationError, IntegrationConfigurationError,
+    PROVIDER_VERDICT_ERROR_TYPES,
 )
 from .url_policy import validate_outbound_url
 from .gundi import EphemeralWriteBlocked
@@ -277,7 +278,7 @@ async def _handle_error(
     # short human-first text — the portal prepends "Error running action
     # '<id>': " and truncates, so the useful part must come first. Anything
     # unclassified keeps the verbose format. Full details always remain in
-    # error_traceback and the request/response fields below.
+    # the application log and the request/response fields below.
     message = redact_text(format_classified_error(classified)) if classified else log_message
 
     error_details = {
@@ -299,7 +300,12 @@ async def _handle_error(
         # reads it). From the exception itself, so it holds on the paths above
         # that leave error_type unset on purpose.
         "retryable": is_retryable_failure(exc),
-        "error_traceback": error_traceback,
+        # Logged in full above; left out of the event and the response when
+        # the failure is the provider's verdict (see PROVIDER_VERDICT_ERROR_TYPES).
+        "error_traceback": (
+            None if classified and classified.error_type in PROVIDER_VERDICT_ERROR_TYPES
+            else error_traceback
+        ),
     }
 
     # Extract additional request/response details if available.
