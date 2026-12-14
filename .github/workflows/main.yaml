@@ -15,7 +15,7 @@ jobs:
       tf_file_stage: ${{ steps.vars.outputs.tf_file_stage }}
       tf_file_prod: ${{ steps.vars.outputs.tf_file_prod }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: vars
         run: |
           echo "tag=${{ github.head_ref || github.ref_name }}-$(git rev-parse --short HEAD)" >> $GITHUB_OUTPUT
@@ -28,7 +28,7 @@ jobs:
     uses: ./.github/workflows/_tests.yml
 
   build:
-    uses: PADAS/gundi-workflows/.github/workflows/build_docker.yml@v2
+    uses: PADAS/gundi-workflows/.github/workflows/build_docker.yml@65b887e60a192375db9c5f169ff1a9a0b655553b # v2
     needs: [run_unit_tests, vars]
     with:
       repository: ${{ needs.vars.outputs.repository }}
@@ -37,7 +37,7 @@ jobs:
       service_account: ${{ vars.GUNDI_INTEGRATIONS_SERVICE_ACCOUNT }}
 
   deploy_dev:
-    uses: PADAS/gundi-workflows/.github/workflows/update_hcl.yml@v2.1
+    uses: PADAS/gundi-workflows/.github/workflows/update_hcl.yml@62da885e96a90b160dc8236b3ed8cdab4443a156 # v2.1
     # Every gundi-integration-* fork merges this repo's main, so this file
     # lands in each of them. The template itself has no environment in
     # gundi-integrations-v2-infra, so deploying it only fails update_terraform.
@@ -56,7 +56,7 @@ jobs:
       ssh-key: ${{ secrets.GUNDI_INTEGRATIONS_DEPLOY_KEY }}
 
   deploy_stage:
-    uses: PADAS/gundi-workflows/.github/workflows/update_hcl.yml@v2.1
+    uses: PADAS/gundi-workflows/.github/workflows/update_hcl.yml@62da885e96a90b160dc8236b3ed8cdab4443a156 # v2.1
     if: >-
       github.repository != 'PADAS/gundi-integration-action-runner' &&
       startsWith(github.ref, 'refs/heads/release')
@@ -71,7 +71,7 @@ jobs:
       ssh-key: ${{ secrets.GUNDI_INTEGRATIONS_DEPLOY_KEY }}
 
   deploy_prod:
-    uses: PADAS/gundi-workflows/.github/workflows/update_hcl.yml@v2.1
+    uses: PADAS/gundi-workflows/.github/workflows/update_hcl.yml@62da885e96a90b160dc8236b3ed8cdab4443a156 # v2.1
     if: >-
       github.repository != 'PADAS/gundi-integration-action-runner' &&
       startsWith(github.ref, 'refs/heads/release')
